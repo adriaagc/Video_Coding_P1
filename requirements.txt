@@ -1,0 +1,8 @@
+numpy
+matplotlib
+Pillow
+scipy
+opencv-python
+dahuffman
+PyWavelets
+pytest
