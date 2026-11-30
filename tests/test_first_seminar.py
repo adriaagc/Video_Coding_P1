@@ -5,14 +5,12 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from first_seminar import (
-    DCT8x8,
-    DWT,
-    MAT8,
-    PSNR,
-    ColorTranslator,
-    mini_jpeg,
-)
+from services.color_translator import ColorTranslator
+from services.constants import MAT8
+from services.dct import DCT8x8
+from services.dwt import DWT
+from services.jpeg import mini_jpeg
+from services.metrics import PSNR
 
 
 # ----------------------------
