@@ -1,26 +1,53 @@
 from enum import Enum
+
 from pydantic import BaseModel, Field
 
-# verify that input is RGB format to avoid user breaking the code flow.
+
+# Input of POST /color/rgb-to-yuv. FastAPI/Pydantic reject anything that is not a
+# number between 0 and 255 with a 422 error before our code runs.
 class RGBInput(BaseModel):
-    r: float = Field(..., ge=0, le=255, description="Red channel (0-255)")
-    g: float = Field(..., ge=0, le=255, description="Green channel (0-255)")
-    b: float = Field(..., ge=0, le=255, description="Blue channel (0-255)")
+    r: float = Field(..., ge=0, le=255, description="Red channel (0-255)", examples=[255])
+    g: float = Field(..., ge=0, le=255, description="Green channel (0-255)", examples=[128])
+    b: float = Field(..., ge=0, le=255, description="Blue channel (0-255)", examples=[0])
 
-# same for yuv.
+
+# Output of POST /color/rgb-to-yuv (BT.601 limited range: Y in 16-235, U/V in 16-240).
 class YUVOutput(BaseModel):
-    y: float
-    u: float
-    v: float
+    y: float = Field(..., description="Luma (Y)")
+    u: float = Field(..., description="Chroma blue-difference (Cb)")
+    v: float = Field(..., description="Chroma red-difference (Cr)")
 
-# allow the user to choose between these chroma subsampling values. (clickable dropdown menu)
+
+# Lets the user pick the chroma subsampling mode (shown as a dropdown in /docs).
 class ChromaMode(str, Enum):
     yuv444 = "4:4:4"
     yuv422 = "4:2:2"
     yuv420 = "4:2:0"
 
-# what the jpeg encoder (mini-jpeg) will return
+
+# FFmpeg scaling algorithms accepted by /image/resize (dropdown in /docs). Using an
+# Enum instead of a free string means users cannot inject arbitrary FFmpeg values.
+class ScaleAlgorithm(str, Enum):
+    fast_bilinear = "fast_bilinear"
+    bilinear = "bilinear"
+    bicubic = "bicubic"
+    neighbor = "neighbor"
+    area = "area"
+    bicublin = "bicublin"
+    gauss = "gauss"
+    sinc = "sinc"
+    lanczos = "lanczos"
+    spline = "spline"
+
+
+# What POST /jpeg/encode (mini-JPEG) returns.
 class JPEGEncodeOutput(BaseModel):
-    original_size_bytes: int
-    encoded_size_bytes: int
-    psnr_db: float
+    original_size_bytes: int = Field(..., description="Size of the uploaded file in bytes")
+    encoded_size_bytes: int = Field(
+        ...,
+        description=(
+            "Size of the Huffman-coded luma (Y) stream in bytes. It does not include "
+            "headers, the Huffman table or the chroma channels."
+        ),
+    )
+    psnr_db: float = Field(..., description="PSNR between the original and the decoded image, in dB")
