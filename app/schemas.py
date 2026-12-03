@@ -51,3 +51,36 @@ class JPEGEncodeOutput(BaseModel):
         ),
     )
     psnr_db: float = Field(..., description="PSNR between the original and the decoded image, in dB")
+
+class PSNRValues(BaseModel):
+    r: float
+    g: float
+    b: float
+    average: float
+
+class SSIMValues(BaseModel):
+    r: float
+    g: float
+    b: float
+    all: float
+
+class CodecMetrics(BaseModel):
+    size_bytes: int
+    psnr_db: PSNRValues
+    ssim: SSIMValues
+
+class JPEGResult(CodecMetrics):
+    qscale: int = Field(..., description="ffmpeg -q:v value (2-31, higher = smaller file)")
+
+class JPEG2000Result(CodecMetrics):
+    compression_level: int = Field(..., description="ffmpeg -compression_level (x2 = real ratio)")
+
+class BattleWinner(BaseModel):
+    psnr: str
+    ssim: str
+
+class BattleOutput(BaseModel):
+    target_size_bytes: int
+    jpeg: JPEGResult
+    jpeg2000: JPEG2000Result
+    winner: BattleWinner

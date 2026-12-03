@@ -1,10 +1,12 @@
 from typing import Optional
 
 import numpy as np
-from fastapi import FastAPI, File, Query, Response, UploadFile
+from fastapi import FastAPI, Query, Response, UploadFile, APIRouter, File, Form, HTTPException
 from fastapi.responses import JSONResponse
+from pathlib import Path
 
-from app.schemas import ChromaMode, JPEGEncodeOutput, RGBInput, ScaleAlgorithm, YUVOutput
+
+from app.schemas import ChromaMode, JPEGEncodeOutput, RGBInput, ScaleAlgorithm, YUVOutput, BattleOutput
 from services.color_translator import ColorTranslator
 from services.dct import DCT8x8
 from services.image_ops import (
@@ -17,6 +19,7 @@ from services.image_ops import (
 )
 from services.jpeg import mini_jpeg
 from services.metrics import PSNR
+from services.battle import TargetUnreachableError, run_battle
 
 app = FastAPI(title="Practice 1 - Video Coding API")
 translator = ColorTranslator()
@@ -112,3 +115,20 @@ def jpeg_encode(
         encoded_size_bytes=len(encoded_bytes),
         psnr_db=round(psnr_value, 4),
     )
+
+# 6) POST /battle -> JPEG vs JPEG2000; returns PSNR and SSIM of both codecs
+
+
+@app.exception_handler(TargetUnreachableError)
+async def target_unreachable_handler(request, exc: TargetUnreachableError):
+    return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+
+@app.post("/battle", response_model=BattleOutput)
+def battle(
+    file: UploadFile = File(..., description="Image file (PNG recommended)"),
+    target_size_kb: float = Form(..., gt=0, description="Target file size in KB"),
+):
+    return run_battle(file.file.read(), int(target_size_kb * 1024))
+
+
