@@ -1,0 +1,24 @@
+services:
+  ffmpeg:
+    build:
+      context: ./ffmpeg-container
+      dockerfile: Dockerfile
+    entrypoint: ["/bin/sh", "/worker.sh"]   # overrides ENTRYPOINT ["ffmpeg"]
+    volumes:
+      - media:/media
+      - ./ffmpeg-container/worker.sh:/worker.sh:ro
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    volumes:
+      - media:/media
+    depends_on:
+      - ffmpeg
+
+volumes:
+  media:

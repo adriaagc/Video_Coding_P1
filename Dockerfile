@@ -21,7 +21,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 # ffmpeg: used by ColorTranslator.ffmpeg_resize
 # libgl1 / libglib2.0-0: runtime libraries required by opencv-python
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends ffmpeg libgl1 libglib2.0-0 && \
+    apt-get install -y --no-install-recommends libgl1 libglib2.0-0 && \
     rm -rf /var/lib/apt/lists/*
 
 # create a /code inside the container where the prokect will live. Bofere it was /app, but now /app is already a folder.
