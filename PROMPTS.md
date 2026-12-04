@@ -9,7 +9,7 @@
 > Add a GET /health endpoint that returns {"status": "ok"}
 > Write a Dockerfile and run the API inside a container
 > Deliver: screenshot of /docs served from the container
-> Explicame paso a paso como crear la API
+> Explain to me step by step how do I create an API
 
 **Useful information:**
 
