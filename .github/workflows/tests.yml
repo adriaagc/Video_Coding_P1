@@ -29,7 +29,13 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Run pytest
+      - name: Build and run tests in Docker Compose
         env:
           MPLBACKEND: Agg
-        run: python -m pytest -v
+        run: |
+          docker compose build api
+          docker compose run --rm api pytest -v --cov=app --cov=services --cov-report=term-missing
+
+      - name: Tear down services
+        if: always()
+        run: docker compose down

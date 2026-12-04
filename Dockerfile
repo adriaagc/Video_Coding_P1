@@ -34,6 +34,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Application code and framework-independent services
 COPY app/ app/
 COPY services/ services/
+COPY tests/ tests/
+COPY pytest.ini .
+COPY first_seminar.py .
 
 EXPOSE 8000
 
