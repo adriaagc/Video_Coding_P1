@@ -182,20 +182,28 @@ Expose your Seminar 1 algorithms through the API without mixing web code into `s
 1. First of all we will add `python-multipart>=0.0.9` in order to let the API handle file uploads.
 2. We create a `schemas.py` inside our `app/` which will act as a security filter before the input data from the user arrives to the code.
    In HTTP, `GET` is used to request information from the server (such as `/health`). `POST` is used when the client needs to send a data payload in the request body (such as JSON or an entire image) for the server to process.
+
 3. We modify the `main.py` and create the different app POST:
-   a. `POST /color/rgb-to-yuv` → JSON in, JSON out
-      If we pass a JSON with the rgb color `(255,255,255)` the output in yuv returned by our code is `(255, 128, 128)`. We also tried 3 cases of invalid inputs where the program returns an error:
-      - With input `R=a` (character)
-      - With input `R=300` (not in the 0-255 range)
-      - With input `R=-10` (negative value)
-   b. `POST /image/resize` → upload an image, get the resized image back
-   c. `POST /image/chroma` → upload an image, choose 4:4:4 / 4:2:2 / 4:2:0, get it back
-      - Subsampling 4:4:4
-      - Subsampling 4:2:2
-      - Subsampling 4:2:0
-   d. `POST /jpeg/encode` → your mini-JPEG: returns the size and the PSNR
-      - With quality `Q=25` we obtain 179681 encoded bytes and psnr of 28.040
-      - With quality `Q=75` we obtain 384.047 encoded bytes and psnr of 33.796
+
+    a. `POST /color/rgb-to-yuv` → JSON in, JSON out
+       If we pass a JSON with the rgb color `(255,255,255)` the output in yuv returned by our code is `(255, 128, 128)`. We also tried 3 cases of invalid inputs where the program returns an error:
+
+       - With input `R=a` (character)
+       - With input `R=300` (not in the 0-255 range)
+       - With input `R=-10` (negative value)
+
+    b. `POST /image/resize` → upload an image, get the resized image back
+
+    c. `POST /image/chroma` → upload an image, choose 4:4:4 / 4:2:2 / 4:2:0, get it back
+
+       - Subsampling 4:4:4
+       - Subsampling 4:2:2
+       - Subsampling 4:2:0
+
+    d. `POST /jpeg/encode` → your mini-JPEG: returns the size and the PSNR
+
+       - With quality `Q=25` we obtain 179681 encoded bytes and psnr of 28.040
+       - With quality `Q=75` we obtain 384.047 encoded bytes and psnr of 33.796
 
 Note: some functions like `subsample_chroma` or `resize_with_ffmpeg` weren't implemented on our `first_seminar.py` because we just ran those exercises on the terminal using ffmpeg. Therefore, Claude implemented for us these functions in a script called `image_ops.py`. Also, this file contains helper functions to decode uploaded image bytes into RGB arrays (`decode_image_rgb`) and encode arrays back into PNG bytes (`encode_png`), along with custom exceptions (`InvalidImageError` and `FFmpegError`) that keep the module free of FastAPI dependencies so the API layer can handle HTTP status codes separately. If `image_ops.py` raised `HTTPException` directly, it would be tied to FastAPI and could not be reused cleanly outside a web endpoint.
 
@@ -222,10 +230,12 @@ Now:
 `client -> API container -> shared volume -> FFmpeg container (resizes) <- shared volume -> API returns the PNG`
 
 **JUSTIFICATION PARAGRAPH:**
-Changing the implementation from a single container to docker compose lets us separate the API from the heavy FFmpeg tool. To do so, we decided to use shared volumes, which is a folder, managed by Docker, that more than one container can access at the same time. The shared volume will be the way to pass information between the api and the ffmpeg container. We chose a shared volume instead of an HTTP wrapper or message queue because those options would add a networking setup that seemed harder to implement in comparison to working directly with files in a shared folder. Finally, our implementation handles concurrency (multiple users requesting simultaneously for the same post) and the removal of temporary files (cleanups of finished jobs), but since our API saves the information (e.g. an image) onto a folder as a temporary file instead of sending it over a network connection (HTTP), and checks for those files every 0.1 seconds it adds a tiny delay (trade-off).
+Changing the implementation from a single container to docker compose lets us separate the API from the heavy FFmpeg tool. To do so, we decided to use shared volumes, which is a folder, managed by Docker, that more than one container can access at the same time. The shared volume will be the way to pass information between the api and the ffmpeg container. We chose a shared volume instead of an HTTP wrapper or message queue because those options would add a networking setup that seemed harder to implement in comparison to working directly with files in a shared folder. Finally, our implementation handles concurrency (multiple users requesting simultaneously for the same post) and the removal of temporary files (cleanups of finished jobs), but since our API saves the information (e.g. an image) onto a folder as a temporary file, instead of sending it over a network connection (HTTP), and checks for those files every 0.1 seconds it adds a tiny delay (trade-off).
 
 ### 5) PROMPT 7: DOCKER-COMPOSE on Claude
 
+> After PROMPT 6:
+>
 > Can you tell me step by step what do I have to do to implement it?
 
 **Useful information:**
@@ -273,11 +283,12 @@ We ran the battle between the JPEG and the JPEG2000 with the `parrots.png` pictu
 ### 6) PROMPT 9: practice context and error explanation and desired output to CLAUDE
 
 > I am working on Exercise 6 (POST /battle: JPEG vs JPEG2000 comparison) in my repository adriaagc-video_coding_p1.
+>
 > 6) POST /battle
 > Your JPEG vs JPEG2000 battle from S1 (exercise 9), now as a service
 > Input: an image + a target file size. Output: JSON with PSNR and SSIM of each codec
 >
-> ### Repository Structure
+> This is my repository structure:
 ```text
    adriaagc-video_coding_p1/
     ├── docker-compose.yml
@@ -318,8 +329,11 @@ We ran the battle between the JPEG and the JPEG2000 with the `parrots.png` pictu
 >    Make the comparison fair by ensuring both compressed files end up at **as close to the exact same byte size as possible** near the user's requested target size (for example: find the JPEG setting that gets closest to target_bytes, and then tune JPEG2000's -compression_level to match **JPEG's actual compressed file size** as closely as possible, rather than letting one codec use more bytes than the other).
 > 2. **Step 2 Metrics Extraction:**
 >    Once both compressed files (.jpg and .jp2) are generated, extract PSNR and SSIM against the original input image using the exact commands from Seminar 1:
+>
 >    `ffmpeg -i out.jpg -i input -lavfi "[0:v]format=rgb24, split [a1] [a2]; [1:v]format=rgb24, split [b1] [b2]; [a1] [b1]ssim; [a2] [b2]psnr" -f null -`
+>
 >    `ffmpeg -i out.jp2 -i input -lavfi "[0:v]format=rgb24, split [a1] [a2]; [1:v]format=rgb24, split [b1] [b2]; [a1] [b1] ssim; [a2] [b2]psnr" -f null -`
+>
 > 3. **Step 3 JSON Output:**
 >    Return the JSON response matching BattleOutput in app/schemas.py with the target size, actual size_bytes, psnr_db, ssim, and winner for each codec.
 >
@@ -334,7 +348,9 @@ We ran the battle between the JPEG and the JPEG2000 with the `parrots.png` pictu
 
 **Useful information:**
 
-I attached `services/battle.py`, `app/main.py`, `app/schemas.py`, and `ffmpeg-container/worker.sh`.
+Since we wanted to give Claude the very full context of the practice and the issue that we were having, we asked Gemini (who already had context) to help us generate the best prompt for Claude to solve this unfair comparison between encoders. This was super useful because we only have Claude's free plan and we could not waste tokens! 
+
+I also attached to Claude `services/battle.py`, `app/main.py`, `app/schemas.py`, and `ffmpeg-container/worker.sh`.
 
 Result:
 
