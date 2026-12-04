@@ -2,6 +2,10 @@
 
 ffmpeg runs in its own container, so every ffmpeg call is a job on the shared
 volume, the same protocol as resize_with_ffmpeg in image_ops.py.
+
+Fairness: JPEG is tuned to land as close as possible to the requested size, and
+JPEG2000 is then tuned to match the *actual* size of that JPEG, so both codecs
+are compared with (almost) the same number of bytes.
 """
 
 import re
@@ -16,6 +20,10 @@ from services.image_ops import MEDIA_DIR, FFmpegError, InvalidImageError
 class TargetUnreachableError(Exception):
     """A codec cannot reach the requested file size, even at its hardest setting."""
 
+
+# Parameter ranges. For both codecs a higher value gives a smaller file.
+JPEG_Q_MIN, JPEG_Q_MAX = 2, 31                       # ffmpeg -q:v
+J2K_LEVEL_MIN, J2K_LEVEL_MAX = 1, 500                # ffmpeg -compression_level
 
 METRICS_FILTER = (
     "[0:v]format=rgb24,split[a1][a2];"
@@ -48,29 +56,58 @@ def _run(job: Path, args: list[str], timeout: float = 60.0) -> str:
 
 
 # higher param -> smaller file, for both codecs
+# "-frames:v 1" = write exactly one picture, even if the input has several frames
 def _encode_jpeg(job: Path, qscale: int) -> None:
-    _run(job, ["-i", "input", "-q:v", str(qscale), "out.jpg"])
+    _run(job, ["-i", "input", "-frames:v", "1", "-q:v", str(qscale), "out.jpg"])
 
 
 def _encode_j2k(job: Path, level: int) -> None:
     # -compression_level is multiplied by 2 internally (see S1 ex. 9)
-    _run(job, ["-i", "input", "-c:v", "libopenjpeg", "-pix_fmt", "rgb24",
-               "-compression_level", str(level), "out.jp2"])
+    _run(job, ["-i", "input", "-frames:v", "1", "-c:v", "libopenjpeg",
+               "-pix_fmt", "rgb24", "-compression_level", str(level), "out.jp2"])
 
 
-def _fit(encode, job: Path, out_name: str, lo: int, hi: int, target_bytes: int):
-    """Smallest param in [lo, hi] whose file is <= target (= best quality)."""
-    best = None
-    while lo <= hi:
-        mid = (lo + hi) // 2
-        encode(job, mid)
-        if (job / out_name).stat().st_size <= target_bytes:
-            best, hi = mid, mid - 1
+def _fit(encode, job: Path, out_name: str, lo: int, hi: int,
+         goal_bytes: int) -> tuple[int, int]:
+    """Param in [lo, hi] whose file size is closest to `goal_bytes`.
+
+    The file shrinks as the param grows, so a binary search finds the boundary
+    between "fits the goal" and "is over the goal". The closest file is one of
+    the two neighbours of that boundary (just under the goal or just over it).
+
+    Returns (param, size_bytes) and leaves the file of that param on disk.
+    """
+    sizes: dict[int, int] = {}                       # param -> file size, to never encode twice
+    on_disk = None                                   # param of the file currently in the job folder
+
+    def size_of(param: int) -> int:
+        nonlocal on_disk
+        if param not in sizes:
+            encode(job, param)
+            on_disk = param
+            sizes[param] = (job / out_name).stat().st_size
+        return sizes[param]
+
+    under = None                                     # smallest param whose file is <= goal
+    a, b = lo, hi
+    while a <= b:
+        mid = (a + b) // 2
+        if size_of(mid) <= goal_bytes:
+            under, b = mid, mid - 1
         else:
-            lo = mid + 1
-    if best is not None:
-        encode(job, best)        # the file on disk is the last tried value, not the best
-    return best
+            a = mid + 1
+
+    if under is None:
+        candidates = [hi]                            # even the hardest setting is over the goal
+    elif under == lo:
+        candidates = [under]                         # even the softest setting fits
+    else:
+        candidates = [under, under - 1]              # on a tie the one under the goal wins
+
+    best = min(candidates, key=lambda p: abs(size_of(p) - goal_bytes))
+    if on_disk != best:
+        encode(job, best)                            # the file on disk is the last one tried
+    return best, (job / out_name).stat().st_size
 
 
 def _metrics(job: Path, distorted: str) -> dict:
@@ -92,6 +129,13 @@ def _metrics(job: Path, distorted: str) -> dict:
     }
 
 
+def _winner(jpeg_value: float, j2k_value: float) -> str:
+    """Higher is better (PSNR and SSIM). Equal values are a tie."""
+    if jpeg_value == j2k_value:
+        return "tie"
+    return "jpeg2000" if j2k_value > jpeg_value else "jpeg"
+
+
 def run_battle(image_bytes: bytes, target_bytes: int) -> dict:
     if not image_bytes:
         raise InvalidImageError("Uploaded file is empty")
@@ -101,24 +145,35 @@ def run_battle(image_bytes: bytes, target_bytes: int) -> dict:
     try:
         (job / "input").write_bytes(image_bytes)
 
-        q = _fit(_encode_jpeg, job, "out.jpg", 2, 31, target_bytes)
-        lvl = _fit(_encode_j2k, job, "out.jp2", 1, 500, target_bytes)
-        if q is None or lvl is None:
-            raise TargetUnreachableError("Target size too small: a codec cannot reach it")
+        # Step 1a: JPEG as close as possible to the requested size.
+        q, jpeg_size = _fit(_encode_jpeg, job, "out.jpg", JPEG_Q_MIN, JPEG_Q_MAX, target_bytes)
+        if q == JPEG_Q_MAX and jpeg_size > target_bytes:
+            raise TargetUnreachableError(
+                f"Target size too small: JPEG cannot go below {jpeg_size} bytes "
+                f"(requested {target_bytes})"
+            )
 
-        jpeg = {"qscale": q, "size_bytes": (job / "out.jpg").stat().st_size,
-                **_metrics(job, "out.jpg")}
-        j2k = {"compression_level": lvl, "size_bytes": (job / "out.jp2").stat().st_size,
-               **_metrics(job, "out.jp2")}
+        # Step 1b: JPEG2000 matched to the size JPEG really got, not to the target.
+        lvl, j2k_size = _fit(_encode_j2k, job, "out.jp2", J2K_LEVEL_MIN, J2K_LEVEL_MAX, jpeg_size)
+        if lvl == J2K_LEVEL_MAX and j2k_size > jpeg_size:
+            raise TargetUnreachableError(
+                f"JPEG2000 cannot go below {j2k_size} bytes, so it cannot match "
+                f"the JPEG size ({jpeg_size} bytes)"
+            )
+
+        # Step 2: PSNR and SSIM of both files against the original.
+        jpeg = {"qscale": q, "size_bytes": jpeg_size, **_metrics(job, "out.jpg")}
+        j2k = {"compression_level": lvl, "size_bytes": j2k_size, **_metrics(job, "out.jp2")}
     finally:
         shutil.rmtree(job, ignore_errors=True)       # no stale job folders
 
+    # Step 3: JSON output (validated by BattleOutput in app/schemas.py).
     return {
         "target_size_bytes": target_bytes,
         "jpeg": jpeg,
         "jpeg2000": j2k,
         "winner": {
-            "psnr": "jpeg2000" if j2k["psnr_db"]["average"] > jpeg["psnr_db"]["average"] else "jpeg",
-            "ssim": "jpeg2000" if j2k["ssim"]["all"] > jpeg["ssim"]["all"] else "jpeg",
+            "psnr": _winner(jpeg["psnr_db"]["average"], j2k["psnr_db"]["average"]),
+            "ssim": _winner(jpeg["ssim"]["all"], j2k["ssim"]["all"]),
         },
     }

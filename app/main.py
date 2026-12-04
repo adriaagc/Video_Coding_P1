@@ -1,10 +1,8 @@
 from typing import Optional
 
 import numpy as np
-from fastapi import FastAPI, Query, Response, UploadFile, APIRouter, File, Form, HTTPException
+from fastapi import FastAPI, Query, Response, UploadFile, File, Form
 from fastapi.responses import JSONResponse
-from pathlib import Path
-
 
 from app.schemas import ChromaMode, JPEGEncodeOutput, RGBInput, ScaleAlgorithm, YUVOutput, BattleOutput
 from services.color_translator import ColorTranslator
@@ -42,6 +40,11 @@ async def invalid_image_handler(request, exc: InvalidImageError):
 @app.exception_handler(FFmpegError)
 async def ffmpeg_error_handler(request, exc: FFmpegError):
     return JSONResponse(status_code=500, content={"detail": str(exc)})
+
+
+@app.exception_handler(TargetUnreachableError)
+async def target_unreachable_handler(request, exc: TargetUnreachableError):
+    return JSONResponse(status_code=422, content={"detail": str(exc)})
 
 
 @app.get("/health")
@@ -116,19 +119,13 @@ def jpeg_encode(
         psnr_db=round(psnr_value, 4),
     )
 
-# 6) POST /battle -> JPEG vs JPEG2000; returns PSNR and SSIM of both codecs
 
-
-@app.exception_handler(TargetUnreachableError)
-async def target_unreachable_handler(request, exc: TargetUnreachableError):
-    return JSONResponse(status_code=422, content={"detail": str(exc)})
-
-
+# 6) POST /battle -> JPEG vs JPEG2000 at (almost) the same file size; returns PSNR and SSIM of both codecs
 @app.post("/battle", response_model=BattleOutput)
 def battle(
     file: UploadFile = File(..., description="Image file (PNG recommended)"),
     target_size_kb: float = Form(..., gt=0, description="Target file size in KB"),
 ):
-    return run_battle(file.file.read(), int(target_size_kb * 1024))
-
-
+    # int() would turn e.g. 0.0005 KB into 0 bytes, so keep at least 1 byte.
+    target_bytes = max(1, int(target_size_kb * 1024))
+    return run_battle(file.file.read(), target_bytes)
