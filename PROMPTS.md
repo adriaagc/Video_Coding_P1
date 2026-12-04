@@ -73,14 +73,16 @@ Explanation of the structure the project has to follow for the API be organized.
 
 > This is the structure of my current GitHub repository:
 > Directory structure:
-> adriaagc-video_coding_p1/
-> Dockerfile
-> first_seminar.py
-> main.py
-> requirements.txt
-> test_first_seminar.py
-> ffmpeg-container/
-> Dockerfile
+```text
+└── adriaagc-video_coding_p1/
+    ├── Dockerfile
+    ├── first_seminar.py
+    ├── main.py
+    ├── requirements.txt
+    ├── test_first_seminar.py
+    └── ffmpeg-container/
+        └── Dockerfile
+```
 >
 > I am migrating my Seminar 1 (S1) codebase into a clean, modular FastAPI project structure for Practice 1. I have attached first_seminar.py, test_first_seminar.py, and my current main.py, requirements.txt, and Dockerfile.
 >
@@ -101,26 +103,28 @@ Response:
 CLAUDE suggested the following structure based on our prompt:
 
 ```text
+
 video_coding_p1/
-Dockerfile                 (new, API image)
-requirements.txt
-app/
-  __init__.py
-  main.py                  (FastAPI app, GET /health)
-services/                  (no FastAPI imports)
-  __init__.py
-  constants.py
-  color_translator.py
-  dct.py
-  dwt.py
-  jpeg.py
-  metrics.py
-  cli.py # for running each of the exercises from S1 (not needed)
-tests/
-  __init__.py
-  test_first_seminar.py
-ffmpeg-container/
-  Dockerfile               (untouched)
+├── Dockerfile                  (new, API image)
+├── requirements.txt
+├── app/
+│   ├── __init__.py
+│   └── main.py                 (FastAPI app, GET /health)
+├── services/                   (no FastAPI imports)
+│   ├── __init__.py
+│   ├── constants.py
+│   ├── color_translator.py
+│   ├── dct.py
+│   ├── dwt.py
+│   ├── jpeg.py
+│   ├── metrics.py
+│   └── cli.py # for running each of the exercises from S1 (not needed)
+├── tests/
+│   ├── __init__.py
+│   └── test_first_seminar.py
+└── ffmpeg-container/
+    └── Dockerfile              (untouched)
+
 ```
 
 We also added `.github/workflow/test.yml` in order to run the tests each time we push changes to GitHub. The green tick verifies that every test passed.
@@ -144,30 +148,32 @@ Also, we have another `Dockerfile` in `ffmpeg-container/` that creates an image 
 > POST /jpeg/encode → your mini-JPEG: returns the size and the PSNR
 > Deliver: screenshot of each endpoint working in /docs
 > Give a step by step guide on how to implement these endpoints. Recall that our current repository looks like:
-> Directory structure:
-> adriaagc-video_coding_p1/
-> Dockerfile
-> first_seminar.py
-> requirements.txt
-> app/
->   __init__.py
->   main.py
-> ffmpeg-container/
->   Dockerfile
-> services/
->   __init__.py
->   color_translator.py
->   constants.py
->   dct.py
->   dwt.py
->   jpeg.py
->   metrics.py
-> tests/
->   __init__.py
->   test_first_seminar.py
-> .github/
->   workflows/
->     tests.yml
+```text
+Directory structure:
+└── adriaagc-video_coding_p1/
+├── Dockerfile
+├── first_seminar.py
+├── requirements.txt
+├── app/
+│ ├── __init__.py
+│ └── main.py
+├── ffmpeg-container/
+│ └── Dockerfile
+├── services/
+│ ├── __init__.py
+│ ├── color_translator.py
+│ ├── constants.py
+│ ├── dct.py
+│ ├── dwt.py
+│ ├── jpeg.py
+│ └── metrics.py
+├── tests/
+│ ├── __init__.py
+│ └── test_first_seminar.py
+└── .github/
+└── workflows/
+└── tests.yml
+```
 
 **Useful information:**
 
@@ -272,31 +278,33 @@ We ran the battle between the JPEG and the JPEG2000 with the `parrots.png` pictu
 > Input: an image + a target file size. Output: JSON with PSNR and SSIM of each codec
 >
 > ### Repository Structure
-> adriaagc-video_coding_p1/
-> docker-compose.yml
-> Dockerfile
-> first_seminar.py
-> requirements.txt
-> app/
->   __init__.py
->   main.py
->   schemas.py
-> ffmpeg-container/
->   Dockerfile
->   worker.sh
-> services/
->   __init__.py
->   battle.py
->   color_translator.py
->   constants.py
->   dct.py
->   dwt.py
->   image_ops.py
->   jpeg.py
->   metrics.py
-> tests/
->   __init__.py
->   test_first_seminar.py
+```text
+   adriaagc-video_coding_p1/
+    ├── docker-compose.yml
+    ├── Dockerfile
+    ├── first_seminar.py
+    ├── requirements.txt
+    ├── app/
+    │   ├── __init__.py
+    │   ├── main.py
+    │   └── schemas.py
+    ├── ffmpeg-container/
+    │   ├── Dockerfile
+    │   └── worker.sh
+    ├── services/
+    │   ├── __init__.py
+    │   ├── battle.py
+    │   ├── color_translator.py
+    │   ├── constants.py
+    │   ├── dct.py
+    │   ├── dwt.py
+    │   ├── image_ops.py
+    │   ├── jpeg.py
+    │   └── metrics.py
+    └── tests/
+        ├── __init__.py
+        └── test_first_seminar.py
+```
 >
 > ### Important Architecture Constraint
 > FFmpeg is **not** installed in the api container. Every FFmpeg command must be executed through the ffmpeg worker container via the shared /media/jobs volume protocol already implemented in services/battle.py and ffmpeg-container/worker.sh (do not call subprocess directly in Python).
