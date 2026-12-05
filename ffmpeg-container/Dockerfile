@@ -1,16 +1,17 @@
-FROM ubuntu:24.04
+# syntax=docker/dockerfile:1
 
-# Avoid interactive prompts during package installation
-ENV DEBIAN_FRONTEND=noninteractive
+FROM alpine:3.21
 
-# Update package lists, install ffmpeg, and clean up apt cache to keep the image small
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends ffmpeg && \
-    rm -rf /var/lib/apt/lists/*
+# Install ffmpeg and create non-root user matching the API container (UID/GID 10001)
+RUN apk add --no-cache ffmpeg && \
+    addgroup -g 10001 -S appgroup && \
+    adduser -u 10001 -S -G appgroup -H -s /sbin/nologin appuser && \
+    mkdir -p /media && \
+    chown -R 10001:10001 /media
 
-# Set the working directory for any media files mounted later
 WORKDIR /media
 
-# Configure the container to act directly as the ffmpeg executable
+USER 10001:10001
+
 ENTRYPOINT ["ffmpeg"]
 CMD ["-version"]
