@@ -17,7 +17,7 @@ services:
     mem_limit: 512m
     cpus: 1.0
     healthcheck:
-      test: ["CMD-SHELL", "pgrep -f worker.sh > /dev/null || exit 1"]
+      test: ["CMD-SHELL", "grep -qa worker.sh /proc/[0-9]*/cmdline || exit 1"]
       interval: 10s
       timeout: 3s
       retries: 3
@@ -28,7 +28,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-      target: runtime
+      target: test
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
